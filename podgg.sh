@@ -1,33 +1,26 @@
 #!/bin/bash
-
 # 定义颜色常量
 RED=$(tput setaf 1)
 GREEN=$(tput setaf 2)
 YELLOW=$(tput setaf 3)
 BLUE=$(tput setaf 4)
 NC=$(tput sgr0)  # 重置颜色
-
 # 重试配置
 MAX_RETRIES=3
 RETRY_DELAY=5  # 秒
 POD_REPO_RETRIES=5  # CDN更新额外增加重试次数
-
 # 测试模式开关，默认关闭
 TEST_MODE=0
-
 # 核心默认配置（使用master作为默认分支）
 DEFAULT_VERSION="0.1.0"
 DEFAULT_BRANCH="master"
-
 # 测试模式默认数据
 TEST_POD_NAME="GGTestPods"
 TEST_SOURCE_URL="git@gitee.com:6022463/GGTestPods.git"
-
 # 检查命令是否存在
 command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
-
 # 验证版本号格式
 validate_and_clean_version() {
     local raw_version="$1"
@@ -42,7 +35,6 @@ validate_and_clean_version() {
     echo "$cleaned_version"
     return 0
 }
-
 # 验证Pod是否已上传成功（通过查询trunk）
 verify_pod_upload() {
     local pod_name="$1"
@@ -61,7 +53,6 @@ verify_pod_upload() {
     
     return 1  # 验证失败
 }
-
 # 获取Git仓库根目录
 get_git_root() {
     local root=$(git rev-parse --show-toplevel 2>/dev/null)
@@ -71,7 +62,6 @@ get_git_root() {
     fi
     return 1
 }
-
 # 确保在Git仓库中执行命令
 ensure_in_git_repo() {
     local command_name="$1"
@@ -81,14 +71,12 @@ ensure_in_git_repo() {
         exit 1
     fi
 }
-
 # 带重试机制的命令执行函数
 retry_command() {
     local cmd="$1"
     local description="$2"
     local retries=${3:-$MAX_RETRIES}  # 允许指定重试次数
     local exit_code=0
-
     while [ $retries -gt 0 ]; do
         printf "%b%s...%b\n" "$BLUE" "$description" "$NC"
         
@@ -111,7 +99,6 @@ retry_command() {
     printf "%b%s失败，已达到最大重试次数%b\n" "$RED" "$description" "$NC"
     return $exit_code
 }
-
 # 检查并更新CocoaPods仓库
 update_cocoapods_repo() {
     printf "\n%b【更新CocoaPods仓库】%b\n" "$BLUE" "$NC"
@@ -135,7 +122,6 @@ update_cocoapods_repo() {
         fi
     fi
 }
-
 # 检查是否安装了必要工具
 check_dependencies() {
     local dependencies=("pod" "git" "tput" "sed")
@@ -146,20 +132,17 @@ check_dependencies() {
         fi
     done
 }
-
 # 带测试模式支持的输入函数
 read_with_test() {
     local prompt="$1"
     local var_name="$2"
     local default_value="$3"
     local test_value="$4"
-
     if [ "$TEST_MODE" -eq 1 ]; then
         printf "%b测试模式: %s -> 使用预设值: %s%b\n" "$YELLOW" "$prompt" "$test_value" "$NC"
         eval "$var_name='$test_value'"
         return
     fi
-
     if [ -n "$default_value" ]; then
         read -p "$prompt [默认: $default_value]: " input
         input=${input:-$default_value}
@@ -169,7 +152,6 @@ read_with_test() {
     
     eval "$var_name='$input'"
 }
-
 # 配置Git远程仓库
 configure_git_remote() {
     local git_url="$1"
@@ -254,7 +236,6 @@ configure_git_remote() {
         printf "%bGit远程仓库配置完成%b\n" "$GREEN" "$NC"
     fi
 }
-
 # 查找主podspec文件
 find_main_podspec() {
     local git_root="$1"
@@ -271,7 +252,6 @@ find_main_podspec() {
     
     echo "$found_spec"
 }
-
 # 创建pod库 - 极简模式
 create_pod_lib() {
     local current_dir=$(pwd)
@@ -380,7 +360,7 @@ create_pod_lib() {
     sed -i.bak -E "s#(s\.version[[:space:]]*=[[:space:]]*['\"]).*(['\"])#\1$pod_version\2#" "$found_spec"
     sed -i.bak -E "s#(s\.summary[[:space:]]*=[[:space:]]*['\"]).*(['\"])#\1$pod_summary\2#" "$found_spec"
     sed -i.bak -E "s#(s\.homepage[[:space:]]*=[[:space:]]*['\"]).*(['\"])#\1$homepage\2#" "$found_spec"
-    sed -i.bak -E "s#(s\.author[[:space:]]*=[[:space:]]*{[[:space:]]*['\"]).*(['\"][[:space:]]*=>[[:space:]]*['\"]).*(['\"][[:space:]]*})#\1$author_name\2$author_email\3#" "$found_spec"
+    sed -i.bak -E "s#(s\.author[[:space:]]*{[[:space:]]*['\"]).*(['\"][[:space:]]*=>[[:space:]]*['\"]).*(['\"][[:space:]]*})#\1$author_name\2$author_email\3#" "$found_spec"
     sed -i.bak -E "s#(s\.source[[:space:]]*=[[:space:]]*{[[:space:]]*:git[[:space:]]*=>[[:space:]]*['\"]).*(['\"])#\1$source_url\2#" "$found_spec"
     
     # 清理临时文件
@@ -390,11 +370,7 @@ create_pod_lib() {
     git add "$found_spec"
     git commit -m "Update podspec with version $pod_version"
     
-    # 创建并推送标签
-    if ! git tag | grep -q "$pod_version"; then
-        git tag "$pod_version"
-        git push origin "$pod_version"
-    fi
+    # ========= 已移除此处自动打tag、推送tag代码 =========
     
     # 完成提示
     printf "\n%b===== 创建完成 =====%b\n" "$GREEN" "$NC"
@@ -407,7 +383,6 @@ create_pod_lib() {
         return 1
     }
 }
-
 # 处理Git推送
 push_with_pull() {
     local remote="${1:-origin}"
@@ -452,7 +427,6 @@ push_with_pull() {
         return 0
     fi
 }
-
 # 上传pod（优化上传成功判断逻辑）
 upload_pod() {
     ensure_in_git_repo "upload"
@@ -509,10 +483,6 @@ upload_pod() {
         
         # 推送代码（使用当前分支）
         push_with_pull "origin" "$current_branch" || exit 1
-        
-        # 处理标签
-        git tag "$version" 2>/dev/null || printf "%b标签已存在%b\n" "$YELLOW" "$NC"
-        git push origin "$version"
     else
         # 手动模式，针对新仓库给出特殊提示
         if [ $commit_count -lt 2 ]; then
@@ -521,7 +491,18 @@ upload_pod() {
         fi
         read -p "请确保已完成提交和推送，按回车继续..." -r
     fi
-    
+
+    # ======================【新增】发布前打版本Tag ======================
+    printf "\n%b【创建版本Tag】%b\n" "$BLUE" "$NC"
+    if ! git tag | grep -q "^$version$"; then
+        git tag "$version"
+        printf "%b创建tag: %s%b\n" "$GREEN" "$version" "$NC"
+        git push origin "$version"
+    else
+        printf "%b警告：tag %s 已存在，跳过创建tag%b\n" "$YELLOW" "$version" "$NC"
+    fi
+    # ====================================================================
+
     # 验证并上传
     printf "\n%b【验证并上传】%b\n" "$BLUE" "$NC"
     
@@ -531,13 +512,11 @@ upload_pod() {
     # 私有库检查
     read -p "这是公共库吗？(y/n，默认: y): " is_public
     is_public=${is_public:-y}
-
     # 验证podspec
     if ! pod spec lint "$podspec_file" --allow-warnings; then
         printf "%bpodspec验证失败%b\n" "$RED" "$NC"
         exit 1
     fi
-
     # 上传并捕获输出和错误
     local upload_success=0
     local upload_output
@@ -563,8 +542,8 @@ upload_pod() {
         if echo "$upload_output" | grep -qE "Net::OpenTimeout|timeout"; then
             printf "%b检测到网络超时错误，可能是上传成功但确认步骤失败%b\n" "$YELLOW" "$NC"
             
-            # 对于公有库，尝试通过trunk验证
-            if [ "$is_private" != "y" ]; then
+            # 公有库trunk校验
+            if [ "$is_public" = "y" ]; then
                 if verify_pod_upload "$pod_name" "$version"; then
                     printf "%b验证成功：Pod已实际上传%b\n" "$GREEN" "$NC"
                     final_result=1
@@ -575,7 +554,7 @@ upload_pod() {
             else
                 # 私有库提示用户手动检查
                 printf "%b私有库可能已上传成功，请手动检查%b\n" "$YELLOW" "$NC"
-                final_result=0  # 私有库无法自动验证，仍标记为需要检查
+                final_result=0
             fi
         else
             # 其他错误
@@ -593,22 +572,21 @@ upload_pod() {
         printf "%b请检查以上错误信息%b\n" "$YELLOW" "$NC"
         
         # 提供手动验证命令
-        if [ "$is_private" != "y" ]; then
+        if [ "$is_public" = "y" ]; then
             printf "%b手动验证命令: pod trunk info %s%b\n" "$BLUE" "$pod_name" "$NC"
         else
             printf "%b手动验证命令: pod repo info %s %s%b\n" "$BLUE" "$spec_repo_name" "$pod_name" "$NC"
         fi
         
         # 提供手动上传命令
-        if [ "$is_private" = "y" ]; then
-            printf "%b手动上传命令: pod repo push %s %s --allow-warnings%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "$NC"
-        else
+        if [ "$is_public" = "y" ]; then
             printf "%b手动上传命令: pod trunk push %s --allow-warnings%b\n" "$BLUE" "$podspec_file" "$NC"
+        else
+            printf "%b手动上传命令: pod repo push %s %s --allow-warnings%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "$NC"
         fi
         exit 1
     fi
 }
-
 # 显示帮助信息
 show_help() {
     printf "%b用法: %s [选项] [命令]%b\n" "$BLUE" "$0" "$NC"
@@ -619,7 +597,6 @@ show_help() {
     echo "  uninstall         卸载系统命令"
     echo "  help              显示帮助信息"
 }
-
 # 卸载系统命令
 uninstall_command() {
     if [ "$(id -u)" -ne 0 ]; then
@@ -636,7 +613,6 @@ uninstall_command() {
     
     rm -f "$target_path" && printf "%b卸载成功%b\n" "$GREEN" "$NC"
 }
-
 # 安装系统命令
 install_command() {
     if [ "$(id -u)" -ne 0 ]; then
@@ -656,7 +632,6 @@ install_command() {
     cp "$source_path" "$target_path" && chmod +x "$target_path" && \
     printf "%b安装成功，可使用 'podgg' 命令%b\n" "$GREEN" "$NC"
 }
-
 # 主函数
 main() {
     check_dependencies
@@ -693,7 +668,5 @@ main() {
             ;;
     esac
 }
-
 # 启动主函数
 main "$@"
-    
