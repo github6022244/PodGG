@@ -543,10 +543,32 @@ install_command() {
     if [ "$(id -u)" -ne 0 ]; then
         printf "%b需要管理员权限，请使用 sudo%b\n" "$RED" "$NC" >&2; exit 1
     fi
+
     local source_path
-    if command_exists realpath; then source_path=$(realpath "$0"); else source_path="$PWD/$(basename "$0")"; fi
+    if command_exists realpath; then
+        source_path=$(realpath "$0")
+    else
+        source_path="$PWD/$(basename "$0")"
+    fi
+
     local target_path="/usr/local/bin/podgg"
-    cp "$source_path" "$target_path" && chmod +x "$target_path" && \
+
+    # 【修复 40】源路径与目标路径相同时跳过 cp，避免 "are identical (not copied)" 报错
+    if [ "$source_path" = "$target_path" ]; then
+        printf "%b命令已安装在同一位置，跳过复制%b\n" "$YELLOW" "$NC"
+        chmod +x "$target_path" || {
+            printf "%b设置可执行权限失败%b\n" "$RED" "$NC" >&2; exit 1
+        }
+        printf "%b安装成功，可使用 'podgg' 命令%b\n" "$GREEN" "$NC"
+        return 0
+    fi
+
+    cp "$source_path" "$target_path" || {
+        printf "%b复制文件失败%b\n" "$RED" "$NC" >&2; exit 1
+    }
+    chmod +x "$target_path" || {
+        printf "%b设置可执行权限失败%b\n" "$RED" "$NC" >&2; exit 1
+    }
     printf "%b安装成功，可使用 'podgg' 命令%b\n" "$GREEN" "$NC"
 }
 
