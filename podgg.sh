@@ -402,6 +402,37 @@ push_with_pull() {
     fi
 }
 
+# 交互式收集额外的 spec 源；返回逗号分隔的源列表（不含官方源），空表示不追加
+collect_extra_sources() {
+    local -a extra=()
+    printf "\n%b===== 配置依赖解析源（可选）=====%b\n" "$BLUE" "$NC" >&2
+    printf "%b如果本 Pod 依赖了私有源中的库，请填写这些私有 Spec 仓库地址（或已注册的源名）。%b\n" "$YELLOW" "$NC" >&2
+    printf "%b多个源用逗号分隔；直接回车表示不额外配置。%b\n" "$YELLOW" "$NC" >&2
+    printf "%b示例: git@gitee.com:xxx/MySpecs.git 或 my_private_repo%b\n" "$BLUE" "$NC" >&2
+
+    local input
+    read -r -p "额外 Spec 源（可留空）: " input
+    input=$(printf '%s' "$input" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+    if [ -z "$input" ]; then
+        return 0
+    fi
+
+    # 清理逗号间空白，丢弃空项
+    local item
+    IFS=',' read -ra parts <<< "$input"
+    for item in "${parts[@]}"; do
+        item=$(printf '%s' "$item" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+        [ -n "$item" ] && extra+=("$item")
+    done
+
+    if [ "${#extra[@]}" -eq 0 ]; then
+        return 0
+    fi
+
+    local IFS=','
+    printf '%s' "${extra[*]}"
+}
+
 upload_pod() {
     ensure_in_git_repo "upload"
     local git_root; git_root=$(get_git_root)
@@ -474,12 +505,25 @@ upload_pod() {
     fi
     printf "%b已选择 Spec 仓库: %s%b\n" "$GREEN" "$spec_repo_name" "$NC"
 
+    # ---------- 交互式收集额外依赖解析源 ----------
+    local extra_sources
+    extra_sources=$(collect_extra_sources)
+
+    # 组装 --sources 参数：用户填入的源在前，官方源在后；未填则不加参数
+    local sources_arg=()
+    if [ -n "$extra_sources" ]; then
+        sources_arg=(--sources="${extra_sources},https://cdn.cocoapods.org/")
+        printf "%b将使用以下源解析依赖: %s,https://cdn.cocoapods.org/%b\n" "$GREEN" "$extra_sources" "$NC"
+    else
+        printf "%b未配置额外源，lint/push 将仅使用默认官方源行为%b\n" "$YELLOW" "$NC"
+    fi
+
     retry_command "pod repo update \"$spec_repo_name\"" "更新私有 Spec 仓库 $spec_repo_name" "$POD_REPO_RETRIES"
 
     printf "\n%b【验证并推送到私有 Spec 仓库：%s】%b\n" "$BLUE" "$spec_repo_name" "$NC"
 
-    # ---------- 修复：--local → --private ----------
-    if ! pod spec lint "$podspec_file" --allow-warnings --private; then
+    # lint（带 sources）
+    if ! pod spec lint "$podspec_file" --allow-warnings --private "${sources_arg[@]}"; then
         printf "%bpodspec 验证失败%b\n" "$RED" "$NC" >&2; exit 1
     fi
 
@@ -488,8 +532,9 @@ upload_pod() {
     local push_try=0
     while [ "$push_try" -lt "$POD_REPO_RETRIES" ]; do
         push_try=$((push_try + 1))
-        # ---------- 修复：--skip-import → --skip-import-validation ----------
-        upload_output=$(pod repo push "$spec_repo_name" "$podspec_file" --allow-warnings --skip-import-validation 2>&1)
+        # push（带 sources）
+        upload_output=$(pod repo push "$spec_repo_name" "$podspec_file" \
+            --allow-warnings --skip-import-validation "${sources_arg[@]}" 2>&1)
         upload_success=$?
         if [ "$upload_success" -eq 0 ]; then break; fi
 
@@ -514,8 +559,8 @@ upload_pod() {
     else
         printf "\n%b===== 推送过程出现问题 =====%b\n" "$RED" "$NC"
         printf "%b请检查以上错误信息%b\n" "$YELLOW" "$NC"
-        printf "%b手动验证命令: pod spec lint %s --allow-warnings --private%b\n" "$BLUE" "$podspec_file" "$NC"
-        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import-validation%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "$NC"
+        printf "%b手动验证命令: pod spec lint %s --allow-warnings --private %s%b\n" "$BLUE" "$podspec_file" "${sources_arg[*]}" "$NC"
+        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import-validation %s%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "${sources_arg[*]}" "$NC"
         exit 1
     fi
 }
