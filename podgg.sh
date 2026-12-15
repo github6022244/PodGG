@@ -478,7 +478,8 @@ upload_pod() {
 
     printf "\n%b【验证并推送到私有 Spec 仓库：%s】%b\n" "$BLUE" "$spec_repo_name" "$NC"
 
-    if ! pod spec lint "$podspec_file" --allow-warnings --local; then
+    # ---------- 修复：--local → --private ----------
+    if ! pod spec lint "$podspec_file" --allow-warnings --private; then
         printf "%bpodspec 验证失败%b\n" "$RED" "$NC" >&2; exit 1
     fi
 
@@ -487,11 +488,12 @@ upload_pod() {
     local push_try=0
     while [ "$push_try" -lt "$POD_REPO_RETRIES" ]; do
         push_try=$((push_try + 1))
-        upload_output=$(pod repo push "$spec_repo_name" "$podspec_file" --allow-warnings --skip-import 2>&1)
+        # ---------- 修复：--skip-import → --skip-import-validation ----------
+        upload_output=$(pod repo push "$spec_repo_name" "$podspec_file" --allow-warnings --skip-import-validation 2>&1)
         upload_success=$?
         if [ "$upload_success" -eq 0 ]; then break; fi
 
-        if printf '%s' "$upload_output" | grep -qiE '(timed? out|timeout|connection (reset|refused)|could not find tag|failed to connect|server error \(5|500 internal|502 bad|503 service|504 gateway|econnreset|econnrefused|socketerror)'; then
+        if printf '%s' "$upload_output" | grep -qiE '(timed? out|timeout|connection (reset|refused)|could not find tag|failed to connect|server error \(5|500 internal|502 bad|503 service|504 gateway|econnreset|econnrefused|socketerror\)'; then
             printf "%b检测到可重试的网络/同步错误，继续重试%b\n" "$YELLOW" "$NC" >&2
         elif printf '%s' "$upload_output" | grep -qE '(did not pass validation|Validation failed|^error:|ERROR \|)'; then
             printf "%b检测到 lint/校验类错误，不再重试%b\n" "$YELLOW" "$NC" >&2
@@ -512,11 +514,12 @@ upload_pod() {
     else
         printf "\n%b===== 推送过程出现问题 =====%b\n" "$RED" "$NC"
         printf "%b请检查以上错误信息%b\n" "$YELLOW" "$NC"
-        printf "%b手动验证命令: pod spec lint %s --allow-warnings --local%b\n" "$BLUE" "$podspec_file" "$NC"
-        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "$NC"
+        printf "%b手动验证命令: pod spec lint %s --allow-warnings --private%b\n" "$BLUE" "$podspec_file" "$NC"
+        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import-validation%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "$NC"
         exit 1
     fi
 }
+
 
 show_help() {
     printf "%b用法: %s [选项] [命令]%b\n" "$BLUE" "$0" "$NC"
