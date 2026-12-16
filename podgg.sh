@@ -522,8 +522,27 @@ upload_pod() {
 
     printf "\n%b【验证并推送到私有 Spec 仓库：%s】%b\n" "$BLUE" "$spec_repo_name" "$NC"
 
-    # lint（带 sources）
-    if ! pod spec lint "$podspec_file" --allow-warnings --private "${sources_arg[@]}"; then
+    # verbose 交互
+    local verbose_arg=()
+    if [[ -r /dev/tty ]]; then
+        printf "%b是否开启 --verbose 详细日志？(y/N): %b" "$YELLOW" "$NC" >&2
+        local _verbose_ans=""
+        if read -r _verbose_ans < /dev/tty; then
+            if [[ "$_verbose_ans" =~ ^[Yy]$ ]]; then
+                verbose_arg=(--verbose)
+                printf "%b已开启 verbose%b\n" "$GREEN" "$NC" >&2
+            else
+                printf "%b未开启 verbose%b\n" "$YELLOW" "$NC" >&2
+            fi
+        else
+            printf "%b无法读取交互输入，默认不开启 verbose%b\n" "$YELLOW" "$NC" >&2
+        fi
+    else
+        printf "%b非交互环境（/dev/tty 不可用），跳过 verbose 询问%b\n" "$YELLOW" "$NC" >&2
+    fi
+
+    # lint（带 sources 与 verbose）
+    if ! pod spec lint "$podspec_file" --allow-warnings --private "${verbose_arg[@]}" "${sources_arg[@]}"; then
         printf "%bpodspec 验证失败%b\n" "$RED" "$NC" >&2; exit 1
     fi
 
@@ -532,9 +551,9 @@ upload_pod() {
     local push_try=0
     while [ "$push_try" -lt "$POD_REPO_RETRIES" ]; do
         push_try=$((push_try + 1))
-        # push（带 sources）
+        # push（带 sources 与 verbose）
         upload_output=$(pod repo push "$spec_repo_name" "$podspec_file" \
-            --allow-warnings --skip-import-validation "${sources_arg[@]}" 2>&1)
+            --allow-warnings --skip-import-validation "${verbose_arg[@]}" "${sources_arg[@]}" 2>&1)
         upload_success=$?
         if [ "$upload_success" -eq 0 ]; then break; fi
 
@@ -559,8 +578,8 @@ upload_pod() {
     else
         printf "\n%b===== 推送过程出现问题 =====%b\n" "$RED" "$NC"
         printf "%b请检查以上错误信息%b\n" "$YELLOW" "$NC"
-        printf "%b手动验证命令: pod spec lint %s --allow-warnings --private %s%b\n" "$BLUE" "$podspec_file" "${sources_arg[*]}" "$NC"
-        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import-validation %s%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "${sources_arg[*]}" "$NC"
+        printf "%b手动验证命令: pod spec lint %s --allow-warnings --private %s %s%b\n" "$BLUE" "$podspec_file" "${verbose_arg[*]}" "${sources_arg[*]}" "$NC"
+        printf "%b手动推送命令: pod repo push %s %s --allow-warnings --skip-import-validation %s %s%b\n" "$BLUE" "$spec_repo_name" "$podspec_file" "${verbose_arg[*]}" "${sources_arg[*]}" "$NC"
         exit 1
     fi
 }
