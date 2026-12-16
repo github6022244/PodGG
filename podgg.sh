@@ -522,16 +522,17 @@ upload_pod() {
 
     printf "\n%b【验证并推送到私有 Spec 仓库：%s】%b\n" "$BLUE" "$spec_repo_name" "$NC"
 
-    # ========== verbose 交互（直读控制终端） ==========
+    # verbose 交互
     local verbose_arg=""
     if [[ -r /dev/tty ]]; then
-        printf "%b是否开启 --verbose 详细日志？(y/N): %b" "$YELLOW" "$NC" >&2
+        printf "%b是否开启 --verbose 详细日志？(y/N，直接回车默认不开启): %b" "$YELLOW" "$NC" >&2
         local _verbose_ans=""
         if read -r _verbose_ans < /dev/tty; then
             if [[ "$_verbose_ans" =~ ^[Yy]$ ]]; then
                 verbose_arg="--verbose"
                 printf "%b已开启 verbose%b\n" "$GREEN" "$NC" >&2
             else
+                verbose_arg=""
                 printf "%b未开启 verbose%b\n" "$YELLOW" "$NC" >&2
             fi
         else
