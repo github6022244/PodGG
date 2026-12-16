@@ -24,25 +24,35 @@ curl -fsSL https://gitee.com/6022463/PodGG/raw/master/install.sh | bash
 ## 使用方法
 
 ### 创建新 Pod 库
+```
 podgg create
+```
 按照提示输入 Pod 名称和仓库地址，工具会自动创建完整的 Pod 库结构、配置 Git 并自动进入项目目录。
 
 ### 上传 Pod 库
+```
 podgg upload
+```
 在 Pod 库目录（或其父目录）执行，工具会自动检测项目、验证配置并上传到**私有 Spec 仓库**。脚本会引导你选择或新增私有 Spec 源，并可选配置额外的依赖解析源。
 
 > 注意：`upload` 命令不再支持向 CocoaPods 官方 Trunk 源推送。如果你需要发布到官方源，请使用 `pod trunk push`（但官方源已停止接受新提交）。
 
 ### 查看帮助
+```
 podgg help
+```
 显示所有可用命令和使用说明。
 
 ### 安装为系统命令
+```
 podgg install
+```
 将工具安装为系统全局命令（通常无需手动执行，安装脚本会自动处理）。
 
 ### 卸载
+```
 podgg uninstall
+```
 从系统中移除工具。
 
 ## 更新
