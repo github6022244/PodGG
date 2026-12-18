@@ -15,6 +15,10 @@
 # 37.【本版修复】恢复 create 段的 timeout 600 保护（仅包 pod lib create，防模板 clone 卡死）
 # 38.【本版修复】create 正常路径不再喂应答序列，交还用户交互；应答序列仅测试模式使用
 # 39.【知悉】测试模式的应答序列依赖 CocoaPods 版本模板提问顺序，需与实际版本对齐后固化
+# 40.【修复】install 源路径与目标路径相同时跳过 cp，避免 "are identical" 报错
+# 41.【修复】create 正常路径去掉 timeout 600 包装，交还 TTY 交互；
+#           根因：timeout 在非交互父 shell 下包裹交互进程，导致 pod lib create 读输入时收到 SIGHUP
+#           处理：正常路径直接运行 pod lib create；TEST_MODE 保留 timeout（管道喂入不依赖 TTY）
 
 set -uo pipefail
 
@@ -272,8 +276,9 @@ create_pod_lib() {
 
     printf "\n%b【创建 Pod 库结构】%b\n" "$BLUE" "$NC"
 
-    # 【修复 37】恢复 timeout 保护：仅包 pod lib create（含网络 clone 模板），防卡死
-    # 【修复 38】正常路径交还用户交互，不再喂应答序列；仅 TEST_MODE 才喂
+    # 【修复 37/38/41】正常路径交还用户交互，不再用 timeout 包裹交互进程
+    #   - TEST_MODE 下用管道喂应答，可保留 timeout 防卡死
+    #   - 正常路径必须让 pod lib create 直接连接 TTY，否则提问时收到 SIGHUP
     local create_retries=$MAX_RETRIES
     local success=0
     while [ "$create_retries" -gt 0 ]; do
@@ -281,7 +286,7 @@ create_pod_lib() {
         local create_rc=1
 
         if [ "$TEST_MODE" -eq 1 ]; then
-            # 【修复 39】测试模式专用：无人值守喂应答，需与所用 CocoaPods 版本对齐
+            # 测试模式：无人值守喂应答，需与所用 CocoaPods 版本对齐
             printf "%b测试模式：自动喂入应答序列（跨版本可能脆弱）%b\n" "$YELLOW" "$NC" >&2
             if command_exists timeout; then
                 if printf 'iOS\nSwift\nYes\nNone\nNo\nGP\n' | \
@@ -297,17 +302,10 @@ create_pod_lib() {
                 fi
             fi
         else
-            # 【修复 38】正常路径：交还用户交互，pod lib create 自己问、用户自己答
-            if command_exists timeout; then
-                if timeout 600 pod lib create "$pod_name" \
-                    --template-url=https://github.com/CocoaPods/pod-template.git; then
-                    create_rc=0
-                fi
-            else
-                if pod lib create "$pod_name" \
-                    --template-url=https://github.com/CocoaPods/pod-template.git; then
-                    create_rc=0
-                fi
+            # 正常路径：直接运行，交还 TTY 交互（去掉 timeout，避免 SIGHUP）
+            if pod lib create "$pod_name" \
+                --template-url=https://github.com/CocoaPods/pod-template.git; then
+                create_rc=0
             fi
         fi
 
